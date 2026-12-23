@@ -6,6 +6,37 @@ commentary evidence becomes unreliable. A follow-up to
 No league data, model weights, credentials or ingestion code included.
 The core replay uses Python 3.11+ standard library. Run from the repository root.
 
+## HockeyAI: full spatial corruption experiment
+
+At 50% tile loss, Telea recovered player F1 to 0.8139 versus 0.8923
+on clean frames. Puck F1 reached only 0.1989 versus 0.4578 clean.
+The overall score therefore hides a larger relative loss for the puck.
+This is an in-dataset robustness test, not a held-out benchmark:
+the pretrained detector's training overlap is unknown.
+
+| Loss | Method | Micro-F1 | Micro-F1 range across seeds | Player F1 | Puck F1 | Mean PSNR (dB) |
+|---|---|---:|---:|---:|---:|---:|
+| 0% | Clean | 0.8903 | — | 0.8923 | 0.4578 | — |
+| 20% | Masked | 0.4051 | 0.4028–0.4070 | 0.4266 | 0.0323 | 11.06 |
+| 20% | Telea | 0.8751 | 0.8739–0.8759 | 0.8804 | 0.3655 | 28.47 |
+| 20% | Navier–Stokes | 0.8760 | 0.8755–0.8765 | 0.8810 | 0.3669 | 28.41 |
+| 50% | Masked | 0.0013 | 0.0010–0.0015 | 0.0002 | 0.0000 | 7.08 |
+| 50% | Telea | 0.8108 | 0.8098–0.8114 | 0.8139 | 0.1989 | 23.05 |
+| 50% | Navier–Stokes | 0.8085 | 0.8074–0.8092 | 0.8104 | 0.1885 | 23.00 |
+| 80% | Masked | 0.0000 | 0.0000–0.0000 | 0.0000 | 0.0000 | 5.04 |
+| 80% | Telea | 0.1006 | 0.0973–0.1025 | 0.1005 | 0.0224 | 18.71 |
+| 80% | Navier–Stokes | 0.1232 | 0.1225–0.1246 | 0.1194 | 0.0205 | 18.77 |
+
+TalTech A100 array 1185718 covered 2,101 frames and 24,262 annotations.
+Each frame contributed one clean evaluation and 27 corrupted evaluations
+(three seeds × three loss rates × three methods). Masks were paired across
+methods and nested across rates. F1 pools detection counts; seed ranges
+are descriptive, not confidence intervals. The pilot below overlaps this
+dataset and is not an independent replication.
+
+[58,828 records](results/hockeyai/full.jsonl) · [Pooled and per-seed metrics](results/hockeyai/summary.json)
+· [Code](hockey_smoke.py) (full mode: HOCKEY_FULL=1, Slurm indices 0–11).
+
 ## HockeyAI: spatial corruption pilot
 
 On 64 sampled SHL frames (734 annotated objects), Telea inpainting
