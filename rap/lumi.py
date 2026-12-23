@@ -25,13 +25,18 @@ PROMPTS = (
 )
 
 
-def request_embeddings(model, path, body):
+def read_key(path):
     info = path.stat()
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise PermissionError("Use an owner-only secret file (chmod 600)")
     key = path.read_text().strip()
     if not key:
         raise ValueError("empty key")
+    return key
+
+
+def request_embeddings(model, path, body):
+    key = read_key(path)
     body = dict(body, model=model, embedding_types=["float"], output_dimension=1024)
     req = Request("https://api.cohere.com/v2/embed", data=dump(body).encode(),
                   headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})

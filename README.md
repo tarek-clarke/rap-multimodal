@@ -86,6 +86,8 @@ flowchart TD
     C --> Q["Qwen3-VL 4B / 8B and MiniCPM-o 4.5"]
     C --> Y["YOLO11s + ByteTrack → chosen pair overlap"]
     C --> W["Whisper Large v3 → MiniLM text"]
+    W -. Approved transcripts only .-> RR["Cohere Rerank 5 Fast / Pro"]
+    RR --> RB["Separate test-only commentary baseline"]
     C --> L["Qwen3-VL Embedding 2B"]
     C --> P["Embed 5 Fast / Pro: private or approved cloud"]
     V & Q & Y & W & L & P --> S["Aligned candidate scores by game and window"]
@@ -151,6 +153,7 @@ Qiskit Aer build; --aer-device CPU explicitly selects CPU simulation.
 |---|---|---|
 | `sentence-transformers/all-MiniLM-L6-v2` | LUMI-G via Sentence Transformers | Local transcript baseline |
 | `embed-v5.0-pro` / `embed-v5.0-fast` | Cohere API or licensed loopback server | Reference phrases, frames and transcripts |
+| `rerank-v5.0-fast` / `rerank-v5.0-pro` | Optional Cohere API | Rank contact vs no-contact descriptions |
 | `google/gemma-4-E2B-it`, `google/gemma-4-E4B-it`, `google/gemma-4-12B-it` | LUMI | Frame contact judgments |
 | `Qwen/Qwen3-VL-4B-Instruct`, `Qwen/Qwen3-VL-8B-Instruct` | LUMI | Frame contact judgments |
 | `openbmb/MiniCPM-o-4_5` | LUMI | Frame judgments, audio and TTS disabled |
@@ -164,6 +167,27 @@ These are implemented adapters, not validated league results. The [shared
 Embed 5 space](https://docs.cohere.com/docs/cohere-embed) enables a fourth
 configuration, not a fourth embedding checkpoint. The original adaptive router,
 mean, box overlap and player distance remain deterministic rules.
+
+## Optional Rerank 5 comparison (CPU client, hosted inference)
+
+Use only authorized contact-task transcripts. This is a separate zero-shot
+ranking baseline, not a model router or a Stathletes tracking classifier.
+With approved outbound HTTPS, on LUMI:
+
+    sbatch -A project_465002996 hockey.slurm rerank --input data/contact.jsonl --tier both --cohere-key-file /private/path/key --allow-text-upload --max-calls 20
+
+The [Rerank API](https://docs.cohere.com/reference/rerank) receives each
+unique on-time test transcript as query and two fixed descriptions as
+documents, not labels, game IDs, frames or tracking. Review transcript
+contents before enabling uploads. Default Fast; both doubles calls. The
+cap covers both models together, not dollars. No automatic retries.
+Each tier reuses scores across all five replay cases. Read the commentary
+policy for the isolated comparison. Score = (1 + positive relevance -
+negative relevance)/2, not a calibrated probability. Ties omit the cue.
+requests.jsonl records raw relevance, billed units when supplied and
+HTTP wall latency; rerank.json summarizes uncached request times. Replay
+latencies exclude API calls. Arrival times are simulated. Cloud energy
+and emissions are unknown. Output: runs/rerank-JOBID/MODEL/.
 
 ## LUMI-G local workers (no hosted API fallback)
 
