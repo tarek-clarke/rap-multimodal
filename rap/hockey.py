@@ -42,17 +42,29 @@ def events(path, game, split, timeline):
     return positives, overtime
 
 
-def tracks(paths, stats):
+def tracks(paths, stats, spatial):
     by_window = defaultdict(list)
     for path in paths:
         with path.open(encoding="utf-8-sig") as f:
             stream = csv.reader(f)
             header = next(stream)
             x = header.index("Rink Location X (Feet)")
+            y = header.index("Rink Location Y (Feet)")
             for row in stream:
-                if not row or row[3] != "Puck":
+                if not row:
                     continue
                 idx = window(row[1], row[2])
+                channel = row[3] if row[3] == "Puck" else row[4]
+                if idx is not None and channel in ("Puck", "Home", "Away"):
+                    try:
+                        px, py = float(row[x]), float(row[y])
+                    except ValueError:
+                        pass
+                    else:
+                        if abs(px) <= 100 and abs(py) <= 42.5:
+                            spatial[idx][channel].append((px, py))
+                if row[3] != "Puck":
+                    continue
                 if idx is None:
                     stats["excluded_puck_clock_or_period"] += 1
                     continue
@@ -103,6 +115,8 @@ def freeze(root, out):
     out.mkdir(parents=True, exist_ok=False)
     audit = {}
     timeline = []
+    from .game_events import geometry
+    features = []
     lines = {name: [] for name in ("near","crossing","sustained")}
     for season, split, expected in [("2025","train",3), ("2026","test",10)]:
         games = sorted((root/season).glob("*Events.csv"))
@@ -114,11 +128,14 @@ def freeze(root, out):
             labels, ot = events(path, game.rstrip(".-"), split, timeline)
             stats = Counter(entries=sum(labels.values()), positive_windows=len(labels),
                             excluded_ot_entries=ot, windows=720)
-            points = tracks(paths, stats)
+            spatial = defaultdict(lambda: defaultdict(list))
+            points = tracks(paths, stats, spatial)
             if not points:
                 raise ValueError(f"no puck clocks: {game}")
             meta = dict(source="observed", game=game.rstrip(".-"), task="zone_entry")
             for idx in range(720):
+                features.append(dump(dict(game=meta["game"], split=split, regulation_window=idx,
+                                          channels=geometry(spatial[idx]))))
                 end = (idx+1)*5000
                 record = dump(dict(meta, kind="window", split=split, start_ms=end-5000,
                                    end_ms=end, label=int(idx in labels)))
@@ -132,6 +149,7 @@ def freeze(root, out):
                                               time_ms=end-1, available_ms=end, score=p, quality=q)))
             audit[game] = dict(stats, split=split)
     (out/"events.jsonl").write_text("\n".join(timeline)+"\n")
+    (out/"geometry.jsonl").write_text("\n".join(features)+"\n")
     for name, rows in lines.items():
         raw = ("\n".join(rows)+"\n").encode()
         load(raw)

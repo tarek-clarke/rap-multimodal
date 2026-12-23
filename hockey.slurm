@@ -26,6 +26,7 @@ mkdir -p "$out"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 "$py" -m rap.hockey "$out/frozen"
 f=$out/frozen
+"$py" -m rap.game_events "$f" "$out/events"
 "$py" -m rap.trajectory "$f/shots.jsonl" "$out/trajectory.json"
 for candidate in crossing sustained; do
     "$py" -m rap run "$f/$candidate.jsonl" "$out/$candidate" --targets tracking

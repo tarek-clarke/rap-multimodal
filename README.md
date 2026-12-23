@@ -47,7 +47,25 @@ Outputs under runs/hockey-JOBID:
   Play with Direct/Indirect detail, player IDs and coordinates where supplied.
   Join by game and regulation_window (zero-based, null outside valid regulation
   clocks). Ordinal preserves source order. For evaluation only, never a router
-  input. No hit labels. Only zone entries currently have a detection benchmark.
+  input. No hit labels.
+- events/counts.json: event and detail counts by split, with out-of-regulation
+  records counted separately. Subtypes overlap parent events; do not sum them.
+- events/scores.csv and predictions.jsonl: multi-label reconstruction of all
+  ten event types plus pass attempts, direct/indirect passes, shot attempts,
+  shot types/destinations, traffic, one-timers, entry types, dump outcomes
+  and penalty types. Each target means at least one occurrence in a five-second
+  regulation window. A goal is a shot attempt, not a second non-goal Shot.
+  Single pass completed compares Play vs Incomplete Play scores only on
+  windows with exactly one annotated pass (ties count as incomplete).
+  This is retrospective classification, not forecasting or receiver selection.
+  Frozen geometry.jsonl contains counts and x/y summaries of valid positions
+  for puck, home and away players. No goal marker, event metadata or identities
+  enter the three 100-tree forest baselines (seed 42, threshold 0.5).
+  Missing channels are zero-filled; entirely missing inputs and unseen test
+  categories abstain. Inspect training support and F1 before interpreting
+  rare targets. Batch latency covers joint predict_proba for up to 128 windows,
+  repeated across target rows; do not sum. These clean baselines are separate
+  from the zone-entry fault sweep and optional Rerank comparison.
 
 - frozen/freeze.json: source digest, file hashes and per-game coverage.
   Rebuild without inference with python3 -m rap.hockey data/frozen-v1.
