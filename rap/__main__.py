@@ -34,6 +34,11 @@ def demo(path):
 def run(args):
     raw = args.input.read_bytes()
     source, task, windows, streams = load(raw)
+    policies = POLICIES
+    if getattr(args, "forest", False):
+        from .forest import fit
+        router = fit(raw, args.seed, args.budget_ms)
+        policies = (*POLICIES, "forest")
     targets = sorted(set(args.targets))
     if args.budget_ms < 0 or args.delay_ms <= 0 or not 1 <= args.step <= 100 or 100 % args.step:
         raise ValueError("nonnegative budget, positive delay and step dividing 100 required")
@@ -47,7 +52,7 @@ def run(args):
     manifest = dict(task=task, source=source, input_sha256=hashlib.sha256(raw).hexdigest(),
                     protocol=1, games=len({w[0] for w in windows}), windows=len(windows),
                     targets=targets, seed=args.seed, budget_ms=args.budget_ms,
-                    delay_ms=args.delay_ms, step=args.step, policies=POLICIES,
+                    delay_ms=args.delay_ms, step=args.step, policies=policies,
                     code_sha256={p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                                  for p in sorted(Path(__file__).parent.glob("*.py"))})
     scenarios = [("clean", 0)] + [(f, r) for f in FAULTS for r in range(args.step,101,args.step)]
@@ -55,7 +60,7 @@ def run(args):
     baseline = {}
     with (args.out/"decisions.jsonl").open("x") as log:
         for fault, rate in scenarios:
-            buckets = {k: [] for k in POLICIES}
+            buckets = {k: [] for k in policies}
             selected = changed = 0
             for game, start, end, label, signals, u in replay:
                 active = u < rate/100
@@ -64,9 +69,9 @@ def run(args):
                 evidence = align(signals, deadline, targets if active else (), fault, args.delay_ms)
                 selected += active
                 changed += evidence != clean
-                for policy in POLICIES:
+                for policy in policies:
                     tic = time.perf_counter_ns()
-                    score, route = predict(policy, evidence)
+                    score, route = router(evidence) if policy == "forest" else predict(policy, evidence)
                     elapsed = time.perf_counter_ns() - tic
                     pred = None if score is None else int(score >= 0.5)
                     key = game, start, policy
@@ -99,6 +104,7 @@ def main():
     bench.add_argument("--step", type=int, default=5)
     bench.add_argument("--targets", choices=CHANNELS, nargs="+", default=["video"])
     bench.add_argument("--seed", type=int, default=42)
+    bench.add_argument("--forest", action="store_true")
     bench.add_argument("--budget-ms", type=int, default=0)
     bench.add_argument("--delay-ms", type=int, default=2000)
     args = parser.parse_args()

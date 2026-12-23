@@ -22,7 +22,7 @@ def unit(x):
     return type(x) in (float, int) and 0 <= x <= 1
 
 
-def load(raw):
+def load(raw, evaluation_split="test"):
     windows, streams = {}, defaultdict(list)
     sources, tasks, splits, seen = set(), set(), {}, set()
     for i, line in enumerate(raw.splitlines(), 1):
@@ -68,10 +68,10 @@ def load(raw):
         if start < previous.get(game, 0):
             raise ValueError("overlapping evaluation windows")
         previous[game] = end
-        if split == "test":
+        if split == evaluation_split:
             rows.append((game, start, end, label))
     if not rows:
-        raise ValueError("no test windows")
+        raise ValueError(f"no {evaluation_split} windows")
     for signals in streams.values():
         signals.sort(key=lambda s: s.time_ms)
     return sources.pop(), tasks.pop(), rows, streams

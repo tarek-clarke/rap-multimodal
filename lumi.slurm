@@ -23,5 +23,12 @@ export SINGULARITYENV_SLURM_JOB_ID="${SLURM_JOB_ID:?}"
 export SINGULARITYENV_HF_HUB_OFFLINE=1
 export SINGULARITYENV_TRANSFORMERS_OFFLINE=1
 export SINGULARITYENV_OMP_NUM_THREADS=4
+export SINGULARITYENV_YOLO_OFFLINE=true
+export SINGULARITYENV_YOLO_AUTOINSTALL=false
 unset COHERE_API_KEY
-srun --gpus-per-task=1 singularity exec "$sif" python3 -m rap.lumi "runs/lumi-$SLURM_JOB_ID" "$@"
+entry=rap.lumi
+if [[ ${1:-} == local ]]; then
+    shift
+    entry=rap.worker
+fi
+srun --gpus-per-task=1 singularity exec "$sif" python3 -m "$entry" "runs/lumi-$SLURM_JOB_ID" "$@"

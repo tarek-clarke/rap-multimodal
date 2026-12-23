@@ -84,10 +84,10 @@ def benchmark(root, model, encode, rows, device):
     replay(folder, evidence)
 
 
-def replay(folder, evidence):
+def replay(folder, evidence, forest=False):
     for case in ("video", "tracking", "commentary", "video+tracking", "video+tracking+commentary"):
         run(argparse.Namespace(input=evidence, out=folder/case, targets=case.split("+"),
-                               delay_ms=2000, budget_ms=0, seed=42, step=5))
+                               delay_ms=2000, budget_ms=0, seed=42, step=5, forest=forest))
 
 
 def main():
