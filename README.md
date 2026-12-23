@@ -1,10 +1,40 @@
 # RAP Multimodal
 
-Offline benchmark for recovering binary sports events when video, tracking or
+Benchmark for recovering binary sports events when video, tracking or
 commentary evidence becomes unreliable. A follow-up to
 [Resilient RAP](https://github.com/tarek-clarke/resilient-rap-framework).
-No league data, model weights, credentials, cloud calls or ingestion code.
-Python 3.11+ standard library. Run from the repository root.
+No league data, model weights, credentials or ingestion code included.
+The core replay uses Python 3.11+ standard library. Run from the repository root.
+
+## LUMI-G: optional embedding experiment
+
+On the LUMI login node, from this checkout:
+
+    sbatch -A project_465002996 lumi.slurm
+
+For a parallel hosted comparison instead, if outbound HTTPS and institutional
+policy permit, use a private key file on an approved filesystem visible
+inside the container. Pass its absolute path, never the key itself:
+
+    sbatch -A project_465002996 lumi.slurm --cohere-key-file /absolute/private/path/cohere.key
+
+Requires the prior RAP v9 Singularity environment and offline MiniLM cache.
+Override RAP_V9_ROOT, LUMI_SIF, RAP_SITE, RAP_CACHE or RAP_MINILM (local
+MiniLM snapshot directory) before submission if the scratch paths changed.
+One MI250X GCD runs MiniLM; CPU handles replay. No CPU inference fallback.
+The optional API calls run concurrently with local inference and send only
+seven hardcoded synthetic phrases once to each Embed 5 model (Pro and Fast).
+No key goes into Git, Slurm arguments or reports. Cloud failures fail the job;
+check individual output directories for partial results.
+
+This is a wiring test, not a sports accuracy or latency study. Synthetic
+commentary scores select a phrase, then cosine similarity to two anchors
+produces an uncalibrated score via sigmoid(10 * similarity difference).
+Each model replays five target combinations with matching masks. The cost
+of encoding seven cached phrases is separate from the simulated deadlines.
+Results: runs/lumi-JOBID/MODEL/{embedding.json,CASE/summary.json,...}.
+Check fixture_sha256 across models. Model and hosting change together;
+this does not isolate a hardware effect.
 
 ## Reproduce the smoke test
 
