@@ -6,6 +6,27 @@ commentary evidence becomes unreliable. A follow-up to
 No league data, model weights, credentials or ingestion code included.
 The core replay uses Python 3.11+ standard library. Run from the repository root.
 
+## HockeyAI: spatial corruption pilot
+
+On 64 sampled SHL frames (734 annotated objects), Telea inpainting
+restored much of the detector's micro-F1 at 20% and 50% tile loss,
+but little at 80%. This measures **in-dataset robustness**: the
+[YOLOv8 checkpoint](https://huggingface.co/SimulaMet-HOST/HockeyAI)
+was trained on [HockeyAI](https://huggingface.co/datasets/SimulaMet-HOST/HockeyAI)
+and the original training split is unknown.
+
+| Target loss | Unrepaired micro-F1 | Telea micro-F1 | Player F1 after repair | Puck F1 after repair |
+|---|---:|---:|---:|---:|
+| Clean | 0.8792 | — | 0.8675 | 0.5773 |
+| 20% | 0.3406 | 0.8499 | 0.8350 | 0.4516 |
+| 50% | 0.0000 | 0.7951 | 0.7897 | 0.3158 |
+| 80% | 0.0000 | 0.0650 | 0.0646 | 0.0000 |
+
+[Pilot code](hockey_smoke.py) · [448 frame-level records](results/hockeyai/pilot.jsonl)
+from TalTech A100 job 1185695. Each frame used one nested random mask
+over 32 × 32 tiles. Detection used image size 640, confidence 0.25 and
+class-matched IoU ≥ 0.50. Counts are [TP, FP, FN] by checkpoint class ID.
+
 ## TalTech A100 pilot: college hockey
 
 Download the [pilot results](results/bsu/): [reconstruction sweep](results/bsu/recovery.jsonl),
