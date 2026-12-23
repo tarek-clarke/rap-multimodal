@@ -27,6 +27,13 @@ export SINGULARITYENV_YOLO_OFFLINE=true
 export SINGULARITYENV_YOLO_AUTOINSTALL=false
 unset COHERE_API_KEY
 entry=rap.lumi
+if [[ ${1:-} == route ]]; then
+    shift
+    input=${1:?supply base signals}
+    shift
+    srun --gpus-per-task=1 singularity exec "$sif" python3 -m rap run "$input" "runs/route-$SLURM_JOB_ID" "$@"
+    exit
+fi
 if [[ ${1:-} == local ]]; then
     shift
     entry=rap.worker

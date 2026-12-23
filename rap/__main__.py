@@ -42,6 +42,11 @@ def run(args):
     targets = sorted(set(args.targets))
     if args.budget_ms < 0 or args.delay_ms <= 0 or not 1 <= args.step <= 100 or 100 % args.step:
         raise ValueError("nonnegative budget, positive delay and step dividing 100 required")
+    dispatch = None
+    if getattr(args, "candidate", None):
+        from .router import Router
+        dispatch = Router(raw, args)
+        policies = (*policies, "rap")
     indices = {g: [s.time_ms for s in seq] for g, seq in streams.items()}
     replay = []
     for game, start, end, label in windows:
@@ -55,6 +60,12 @@ def run(args):
                     delay_ms=args.delay_ms, step=args.step, policies=policies,
                     code_sha256={p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                                  for p in sorted(Path(__file__).parent.glob("*.py"))})
+    if dispatch:
+        manifest.update(cost_order=list(dispatch.candidates), candidate_sha256=dispatch.hashes,
+                        oracle_rows=len(dispatch.audit), router="rap-forest-v1")
+        with (args.out/"oracle.train.jsonl").open("x") as out:
+            for record in dispatch.audit:
+                print(dump(record), file=out)
     scenarios = [("clean", 0)] + [(f, r) for f in FAULTS for r in range(args.step,101,args.step)]
     summaries = []
     baseline = {}
@@ -71,7 +82,14 @@ def run(args):
                 changed += evidence != clean
                 for policy in policies:
                     tic = time.perf_counter_ns()
-                    score, route = router(evidence) if policy == "forest" else predict(policy, evidence)
+                    attempts = []
+                    if policy == "rap":
+                        score, route, attempts = dispatch.dispatch(
+                            evidence, (game, start, end), targets if active else (), fault)
+                    elif policy == "forest":
+                        score, route = router(evidence)
+                    else:
+                        score, route = predict(policy, evidence)
                     elapsed = time.perf_counter_ns() - tic
                     pred = None if score is None else int(score >= 0.5)
                     key = game, start, policy
@@ -79,7 +97,7 @@ def run(args):
                         baseline[key] = pred
                     row = dict(game=game, start_ms=start, end_ms=end, label=label, score=score,
                                prediction=pred, route=route, selected=active, changed=evidence!=clean,
-                               clean_prediction=baseline[key])
+                               clean_prediction=baseline[key], attempts=attempts)
                     print(dump(dict(row, policy=policy, fault=fault, rate_pct=rate,
                                     signals=evidence, policy_ns=elapsed)), file=log)
                     buckets[policy].append(row)
@@ -105,6 +123,8 @@ def main():
     bench.add_argument("--targets", choices=CHANNELS, nargs="+", default=["video"])
     bench.add_argument("--seed", type=int, default=42)
     bench.add_argument("--forest", action="store_true")
+    bench.add_argument("--candidate", action="append", metavar="NAME=FILE",
+                       help="RAP model replay; repeat in increasing cost order")
     bench.add_argument("--budget-ms", type=int, default=0)
     bench.add_argument("--delay-ms", type=int, default=2000)
     args = parser.parse_args()
