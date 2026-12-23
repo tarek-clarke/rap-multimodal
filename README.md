@@ -26,6 +26,56 @@ manifest records sources, sizes, SHA-256 and available upstream digests.
 Some assets (notably 2025) have no upstream hash. Archive the manifest
 with your experiment and compare it across machines before benchmarking.
 
+## Frozen Stathletes benchmark (LUMI CPU)
+
+Stage the ignored data directory with its manifest on LUMI, or fetch it on a
+permitted network host. In a fresh checkout, from the login node:
+
+    export RAP_PYTHON=/absolute/path/to/python-with-scikit-learn
+    "$RAP_PYTHON" -m rap.submit_hockey
+
+Use Python 3.11+ on the compute node. The submitter schedules hockey.slurm
+and a dependent accounting job. For emissions, add --intensity NUMBER
+(gCO2e/kWh) and --source "factor source, region and time". No default
+factor. For a separate simulator pilot, use sbatch -A project_465002996
+--time=04:00:00 hockey.slurm --aer --aer-device CPU with Qiskit Aer and
+SciPy installed. The simulator may require substantial additional time.
+
+Outputs under runs/hockey-JOBID:
+
+- frozen/freeze.json: source digest, file hashes and per-game coverage.
+  Rebuild without inference with python3 -m rap.hockey data/frozen-v1.
+- accuracy.csv: 2025 release trains (3 games), 2026 tests (10 games).
+  Predict **any zone entry** in fixed five-second buckets of regulation
+  countdown time, not contact or exact timestamps. Coalesce multiple
+  events. Assume unmarked buckets negative. Clock 00:00 maps to the
+  last bucket; OT and missing clocks are excluded. Inspect clock coverage.
+- Compare proximity to either blue line (absolute x within 3 feet of 25),
+  outward crossings on adjacent frames and crossings sustained three
+  more frames. No crossing across bucket edges. Quality is the share of
+  bucket puck records with valid x. All candidates derive from the same
+  tracking channel: this cannot test multimodal recovery or bypass.
+  The ordinal cost order near/crossing/sustained is assumed, not measured.
+  Identical perturbations apply to frozen scores, not to raw footage.
+  A two-second delay misses the zero-budget deadline. With binary scores
+  and one channel, reduced confidence alone need not change the decision.
+- accuracy_including_abstentions and balanced_accuracy treat abstentions
+  as misses. selective_accuracy excludes them. Compare F1, recall and
+  coverage as well. latency_*_ms measures replay policy execution, not
+  feature preparation or end-to-end inference. Each manifest separates
+  setup and overall elapsed time. Cached and uncached calls are mixed.
+- trajectory.json: separate 2027 study. Mask 5–100% of observed puck
+  positions with matched seeded masks by shot. Compare holding the last
+  observed position against extrapolating supplied velocity up to 30
+  frames. Report 3D mean distance and RMSE in metres, plus coverage.
+  Upstream velocity may be smoothed; do not infer live performance.
+  No observed history means no estimate, not a zero error.
+- energy.json: completed Slurm parent job only. No summing steps or
+  attributing shared-node power to models. Null if unavailable. Estimated
+  operational gCO2e = joules / 3600000 times the supplied intensity;
+  no cloud, embodied or cooling estimates. If accounting lags, retry
+  python3 -m rap.measure JOBID runs/hockey-JOBID/recheck.json.
+
 ## Pipeline
 
 ```mermaid
