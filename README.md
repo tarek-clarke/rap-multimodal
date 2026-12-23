@@ -10,38 +10,70 @@ The core replay uses Python 3.11+ standard library. Run from the repository root
 
 ```mermaid
 flowchart TD
-    A["Post-ingestion JSONL"] --> B["Validate clocks, labels and game splits"]
-    B --> T["Test transcripts"]
-    B --> F["Sampled PNG or JPEG frames"]
-    A --> W["Whisper Large v3: audio clips to transcripts"]
-    W --> T
-    F --> V["Gemma 4 / Qwen3-VL / MiniCPM: frame decision"]
-    F --> Y["YOLO11s + ByteTrack: select pair and score overlap"]
-    F --> L["Qwen3-VL Embedding or private Embed 5"]
-    T --> L
-    L --> C
-    V --> D
-    Y --> D
-    B --> S["Existing scores: tracking, video or commentary"]
-    T --> M["MiniLM on LUMI-G"]
-    T --> G{"Key and upload approval?"}
-    F --> G
-    G -- Yes --> P["Cohere Embed 5 Pro"]
-    G -- Yes --> Q["Cohere Embed 5 Fast"]
-    G -- No --> N["No hosted calls"]
-    P --> X["Pro anchors + Fast queries"]
-    Q --> X
-    P --> C["Cosine scores per channel"]
-    Q --> C
-    M --> C
-    X --> C
-    C --> D["Separate replays with matched fault masks"]
-    S --> D
-    D --> E["Apply faults and enforce arrival deadline"]
-    E --> R["Single channels, mean, adaptive and optional forest"]
-    R --> H["Positive, negative or abstain"]
-    H --> I["Decisions, metrics and provenance"]
+    A["1. Game-disjoint windows and aligned evidence"] --> B["2. Freeze cheap base scores and matched fault masks"]
+    A --> C["Offline candidate bank: separate runs"]
+    C --> V["Google Gemma 4 E2B / E4B / 12B"]
+    C --> Q["Qwen3-VL 4B / 8B and MiniCPM-o 4.5"]
+    C --> Y["YOLO11s + ByteTrack → chosen pair overlap"]
+    C --> W["Whisper Large v3 → MiniLM text"]
+    C --> L["Qwen3-VL Embedding 2B"]
+    C --> P["Embed 5 Fast / Pro: private or approved cloud"]
+    V & Q & Y & W & L & P --> S["Aligned candidate scores by game and window"]
+    B --> G{"3. Three timely, high-quality channels agree?"}
+    G -- Yes --> H["Bypass: mean of base scores"]
+    G -- No --> F["4. Ten features from base evidence only"]
+    S -. Training only .-> O["Cost oracle: cheapest correct candidate"]
+    F -. Training only .-> O
+    O -. Fit .-> R["Random Forest model router"]
+    O -. Optional fit .-> Z["13-qubit Aer VQC simulator"]
+    F -- Test --> R
+    F -- Optional test --> Z
+    Z -. Invalid winner .-> R
+    R & Z --> D["Ranked replay dispatch"]
+    S -- Test scores --> D
+    D --> E["First available decision or abstain"]
+    E --> I["5. Compare against baseline policies and report"]
+    H --> I
 ```
+
+### RAP model routing, not live model scheduling
+
+After staging matched runs on LUMI, supply a cheap base stream and at least
+two candidate JSONLs in **increasing assumed cost**. Each must include the
+same task, source and train/test windows, with independent game splits.
+Do not derive the base scores from candidate predictions or reference labels.
+The hosted pilot exports test only and is not directly eligible. Use only
+approved frozen scores with complete training coverage. The following example
+orders candidates for illustration, not based on measured cost.
+
+    sbatch -A project_465002996 lumi.slurm route data/base.jsonl --candidate mini=data/mini.jsonl --candidate gemma=data/gemma.jsonl --candidate qwen=data/qwen.jsonl --forest --aer
+
+Without --aer, only scikit-learn is needed for model routing. --forest
+adds the old channel selector as a baseline. The route launcher currently
+reserves one GCD even for classical jobs. For CPU-only routing run the same
+arguments via python -m rap run BASE OUTPUT on a CPU allocation instead.
+No hardware quantum calls. Aer defaults to GPU and needs a ROCm-enabled
+Qiskit Aer build; --aer-device CPU explicitly selects CPU simulation.
+
+- Bypass requires quality >=0.8 on all three channels with scores all <=0.2
+  or all >=0.8. Otherwise the input is availability, score, quality per
+  channel and score range. This is the sports analogue of schema matching.
+- Training uses clean and four perturbed variants of each training window.
+  Only non-bypassed examples with an available candidate enter the oracle.
+  Binary correctness is the SLA. All-wrong ties pick the cheapest available
+  route and are flagged. At least two distinct winners are required.
+- Test dispatch never uses labels. One available candidate channel is used
+  directly; multiple channels use the existing adaptive rule. An unavailable
+  route triggers the next ranked candidate, then abstention.
+- Optional Aer uses 2–8 candidates, v9's 10+3 RY/CNOT graph, two repetitions
+  and 26 fresh parameters. Missing values map to zero; scale inputs by pi.
+  COBYLA optimizes exact cross-entropy (--aer-maxiter 60); inference samples
+  --aer-shots 384. Highest invalid state falls back to the forest. Only
+  positive-vote routes are tried otherwise. Review convergence in manifest.json.
+  The simulator uses a fixed seed and caches repeated feature tuples.
+- Inspect oracle.train.jsonl, decisions.jsonl (attempts and votes), summary.json
+  and manifest.json. All candidate inference happened upstream. Signal-level
+  faults and cached timings cannot demonstrate inference or energy savings.
 
 ## All learned models currently wired into the pipeline
 
@@ -56,6 +88,7 @@ flowchart TD
 | `openai/whisper-large-v3` | LUMI | Audio transcription |
 | `yolo11s.pt` + ByteTrack | LUMI | Person detection and track IDs |
 | scikit-learn RandomForestClassifier | CPU in replay | Estimate which channel to trust |
+| RAP forest / optional 13-qubit Qiskit Aer VQC | CPU / simulator | Rank candidate models |
 
 These are implemented adapters, not validated league results. The [shared
 Embed 5 space](https://docs.cohere.com/docs/cohere-embed) enables a fourth
