@@ -117,15 +117,14 @@ class Router:
         probs = dict(zip(self.model.classes_, self.model.predict_proba([x])[0]))
         return sorted(self.candidates, key=lambda name: -probs.get(name, 0.))
 
-    def dispatch(self, e, key, targets, fault, trace=None):
+    def dispatch(self, e, key, targets, fault, trace=None, ranker=None):
         score = gate(e)
         if score is not None:
             return score, "bypass", []
         attempted = []
-        x = features(e)
-        order = self.rank(x)
+        order = ranker(e) if ranker else self.rank(features(e))
         if trace is not None:
-            ranking, votes = self.simulate(x)
+            ranking, votes = self.simulate(features(e))
             trace.update(votes=votes, forest_fallback=not ranking)
             order = ranking or order
         for name in order:

@@ -1,11 +1,24 @@
 import unittest
 from unittest.mock import patch
-from rap.hockey import window, estimates
+import json
+import tempfile
+from pathlib import Path
+from rap.hockey import window, estimates, events
 from rap.measure import latency, footprint, accounting
 from rap.trajectory import evaluate
 
 
 class Hockey(unittest.TestCase):
+    def test_timeline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"events.csv"
+            path.write_text("Period,Clock,Event,Detail_1\n1,19:59,Play,Direct\n"
+                            "1,19:58,Zone Entry,\nOT,00:12,Incomplete Play,Indirect\n")
+            rows = []
+            self.assertEqual(events(path, "g", "test", rows), ({0:1},0))
+            self.assertEqual(json.loads(rows[0])["event"]["Detail_1"], "Direct")
+            self.assertIsNone(json.loads(rows[2])["regulation_window"])
+
     def test_periods(self):
         self.assertEqual(window("1","20:00"),0)
         self.assertEqual(window("2","19:55"),241)

@@ -74,7 +74,6 @@ def run(args):
         with (args.out/"oracle.train.jsonl").open("x") as out:
             for record in dispatch.audit:
                 print(dump(record), file=out)
-    manifest["setup_seconds"] = time.perf_counter()-started
     manifest["timing_scope"] = "policy only; cached decisions included; no upstream inference"
     if task == "zone_entry" and targets == ["tracking"]:
         if dispatch:
@@ -82,6 +81,15 @@ def run(args):
         else:
             policies = ("tracking",)
         manifest["policies"] = policies
+    rankers = {}
+    if getattr(args, "rerank_router", None):
+        from .selection import prepare, context
+        if not dispatch:
+            raise ValueError("--rerank-router requires ordered candidates")
+        rankers = prepare(args, task, dispatch.candidates, replay)
+        policies = (*policies, *rankers)
+        manifest.update(policies=policies, routing="quality-v1; API timing in routing.jsonl")
+    manifest["setup_seconds"] = time.perf_counter()-started
     scenarios = [("clean", 0)] + [(f, r) for f in FAULTS for r in range(args.step,101,args.step)]
     summaries = []
     baseline = {}
@@ -100,9 +108,10 @@ def run(args):
                     tic = time.perf_counter_ns()
                     attempts = []
                     trace = {} if policy == "rap-aer" else None
-                    if policy in ("rap", "rap-aer"):
+                    if policy in ("rap", "rap-aer") or policy in rankers:
                         score, route, attempts = dispatch.dispatch(
-                            evidence, (game, start, end), targets if active else (), fault, trace)
+                            evidence, (game, start, end), targets if active else (), fault, trace,
+                            rankers.get(policy))
                     elif policy == "forest":
                         score, route = router(evidence)
                     else:
@@ -115,6 +124,8 @@ def run(args):
                     row = dict(game=game, start_ms=start, end_ms=end, label=label, score=score,
                                prediction=pred, route=route, selected=active, changed=evidence!=clean,
                                clean_prediction=baseline[key], attempts=attempts, policy_ns=elapsed)
+                    if policy in rankers and attempts:
+                        row["routing_context"] = context(evidence)
                     print(dump(dict(row, policy=policy, aer=trace, fault=fault, rate_pct=rate,
                                     signals=evidence, policy_ns=elapsed)), file=log)
                     buckets[policy].append(row)
@@ -142,6 +153,10 @@ def main():
     bench.add_argument("--targets", choices=CHANNELS, nargs="+", default=["video"])
     bench.add_argument("--seed", type=int, default=42)
     bench.add_argument("--forest", action="store_true")
+    bench.add_argument("--rerank-router", choices=["fast", "pro", "both"])
+    bench.add_argument("--allow-routing-upload", action="store_true")
+    bench.add_argument("--cohere-key-file", type=Path)
+    bench.add_argument("--max-router-calls", type=int, default=20)
     bench.add_argument("--aer", action="store_true")
     bench.add_argument("--aer-shots", type=int, default=384)
     bench.add_argument("--aer-maxiter", type=int, default=60)

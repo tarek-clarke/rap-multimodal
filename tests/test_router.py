@@ -55,6 +55,43 @@ class Dispatch(unittest.TestCase):
         self.assertEqual({r["game"] for r in predictions}, {"b"})
         self.assertEqual(len([r for r in predictions if r["policy"]=="rap"]), 10)
 
+    @patch("rap.selection.read_key", return_value="mock")
+    @patch("rap.selection.rank_documents", side_effect=lambda *a: dict(scores=[.1,.9,.1], request_ns=10))
+    def test_selection(self, api, key):
+        a = self.args
+        a.candidate = []
+        for name, scores in [("near",[.1]*4), ("crossing",[.9]*4), ("sustained",[.1]*4)]:
+            path = a.input.parent/name
+            rows = dataset("tracking", scores).replace(b"contact", b"zone_entry").splitlines()
+            if name == "crossing":
+                del rows[5]  # first test window lacks a valid pair
+            path.write_bytes(b"\n".join(rows))
+            a.candidate.append(f"{name}={path}")
+        a.input = a.input.parent/"near"
+        a.rerank_router = "both"
+        a.cohere_key_file = a.input.parent/"key"
+        a.allow_routing_upload = False
+        a.max_router_calls = 1
+        with self.assertRaisesRegex(ValueError, "allow-routing"):
+            run(a)
+        a.out = a.out.parent/"limited"
+        a.allow_routing_upload = True
+        with self.assertRaisesRegex(ValueError, "max-router"):
+            run(a)
+        api.assert_not_called()
+        a.out = a.out.parent/"full"
+        a.max_router_calls = 6
+        run(a)
+        self.assertEqual(api.call_count, 6)
+        records = [json.loads(r) for r in (a.out/"decisions.jsonl").read_text().splitlines()]
+        for tier in ("fast","pro"):
+            rows = [r for r in records if r["policy"] == "rap-rerank-"+tier]
+            self.assertEqual(len(rows), 10)
+            clean = [r for r in rows if r["fault"] == "clean"]
+            self.assertEqual([r["route"] for r in clean], ["near","crossing"])
+            self.assertEqual(clean[0]["attempts"], ["crossing","near"])
+            self.assertTrue(all(r["route"] == "abstain" for r in rows if r["fault"] == "drop"))
+
     def test_reject_misalignment(self):
         (self.args.input.parent/"b").write_bytes(dataset("video", [.1,.2,.3]))
         with self.assertRaisesRegex(ValueError, "mismatched"):

@@ -1,4 +1,4 @@
-"""Optional commentary-only Rerank 5 benchmark. No images or tracking sent."""
+"""Shared Rerank client and optional commentary-only benchmark."""
 import argparse
 import hashlib
 import json
@@ -18,7 +18,13 @@ MODELS = {"fast": "rerank-v5.0-fast", "pro": "rerank-v5.0-pro"}
 
 
 def rank(model, key, text):
-    payload = dict(model=model, query=text, documents=PROMPTS[:2], top_n=2)
+    result = rank_documents(model, key, text, PROMPTS[:2])
+    positive, negative = result.pop("scores")
+    return dict(result, positive=positive, negative=negative)
+
+
+def rank_documents(model, key, text, documents):
+    payload = dict(model=model, query=text, documents=documents, top_n=len(documents))
     req = Request("https://api.cohere.com/v2/rerank", data=dump(payload).encode(),
                   headers={"Authorization": "Bearer "+key, "Content-Type": "application/json"})
     start = time.perf_counter_ns()
@@ -28,12 +34,12 @@ def rank(model, key, text):
     scores = {}
     for hit in result["results"]:
         idx, value = hit["index"], hit["relevance_score"]
-        if type(idx) is not int or idx not in (0,1) or idx in scores or not unit(value):
+        if type(idx) is not int or idx not in range(len(documents)) or idx in scores or not unit(value):
             raise ValueError("invalid Rerank result")
         scores[idx] = value
-    if len(scores) != 2:
+    if len(scores) != len(documents):
         raise ValueError("missing Rerank result")
-    return dict(positive=scores[0], negative=scores[1], request_ns=elapsed,
+    return dict(scores=[scores[i] for i in range(len(documents))], request_ns=elapsed,
                 billed_units=result.get("meta",{}).get("billed_units"))
 
 

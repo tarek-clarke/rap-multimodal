@@ -23,17 +23,19 @@ def window(period, clock):
     return (int(period)-1)*240 + min(239, (1200-60*m-s)//5)
 
 
-def events(path):
+def events(path, game, split, timeline):
     positives = Counter()
     overtime = 0
     with path.open(encoding="utf-8-sig") as f:
-        for row in csv.DictReader(f):
+        for ordinal, row in enumerate(csv.DictReader(f)):
+            idx = window(row["Period"], row["Clock"])
+            timeline.append(dump(dict(game=game, split=split, ordinal=ordinal,
+                                      regulation_window=idx, event=row)))
             if row["Event"] != "Zone Entry":
                 continue
             if row["Period"] in ("4","OT"):
                 overtime += 1
                 continue
-            idx = window(row["Period"], row["Clock"])
             if idx is None:
                 raise ValueError(f"invalid event clock in {path}")
             positives[idx] += 1
@@ -100,6 +102,7 @@ def freeze(root, out):
         raise ValueError("untracked or missing source files")
     out.mkdir(parents=True, exist_ok=False)
     audit = {}
+    timeline = []
     lines = {name: [] for name in ("near","crossing","sustained")}
     for season, split, expected in [("2025","train",3), ("2026","test",10)]:
         games = sorted((root/season).glob("*Events.csv"))
@@ -108,7 +111,7 @@ def freeze(root, out):
         for path in games:
             game = path.name.removesuffix("Events.csv")
             paths = sorted(path.parent.glob(game+"Tracking*.csv"))
-            labels, ot = events(path)
+            labels, ot = events(path, game.rstrip(".-"), split, timeline)
             stats = Counter(entries=sum(labels.values()), positive_windows=len(labels),
                             excluded_ot_entries=ot, windows=720)
             points = tracks(paths, stats)
@@ -128,6 +131,7 @@ def freeze(root, out):
                         rows.append(dump(dict(meta, kind="signal", channel="tracking",
                                               time_ms=end-1, available_ms=end, score=p, quality=q)))
             audit[game] = dict(stats, split=split)
+    (out/"events.jsonl").write_text("\n".join(timeline)+"\n")
     for name, rows in lines.items():
         raw = ("\n".join(rows)+"\n").encode()
         load(raw)

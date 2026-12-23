@@ -43,6 +43,12 @@ SciPy installed. The simulator may require substantial additional time.
 
 Outputs under runs/hockey-JOBID:
 
+- frozen/events.jsonl: all source event rows, including Play and Incomplete
+  Play with Direct/Indirect detail, player IDs and coordinates where supplied.
+  Join by game and regulation_window (zero-based, null outside valid regulation
+  clocks). Ordinal preserves source order. For evaluation only, never a router
+  input. No hit labels. Only zone entries currently have a detection benchmark.
+
 - frozen/freeze.json: source digest, file hashes and per-game coverage.
   Rebuild without inference with python3 -m rap.hockey data/frozen-v1.
 - accuracy.csv: 2025 release trains (3 games), 2026 tests (10 games).
@@ -101,7 +107,9 @@ flowchart TD
     F -- Test --> R
     F -- Optional test --> Z
     Z -. Invalid winner .-> R
-    R & Z --> D["Ranked replay dispatch"]
+    G -- No --> Q["Channel availability and quality only"]
+    Q --> K["Cohere Rerank Fast / Pro: rank candidate descriptions"]
+    R & Z & K --> D["Ranked replay dispatch"]
     S -- Test scores --> D
     D --> E["First available decision or abstain"]
     E --> I["5. Compare against baseline policies and report"]
@@ -153,7 +161,7 @@ Qiskit Aer build; --aer-device CPU explicitly selects CPU simulation.
 |---|---|---|
 | `sentence-transformers/all-MiniLM-L6-v2` | LUMI-G via Sentence Transformers | Local transcript baseline |
 | `embed-v5.0-pro` / `embed-v5.0-fast` | Cohere API or licensed loopback server | Reference phrases, frames and transcripts |
-| `rerank-v5.0-fast` / `rerank-v5.0-pro` | Optional Cohere API | Rank contact vs no-contact descriptions |
+| `rerank-v5.0-fast` / `rerank-v5.0-pro` | Optional Cohere API | Rank candidate models or, separately, contact descriptions |
 | `google/gemma-4-E2B-it`, `google/gemma-4-E4B-it`, `google/gemma-4-12B-it` | LUMI | Frame contact judgments |
 | `Qwen/Qwen3-VL-4B-Instruct`, `Qwen/Qwen3-VL-8B-Instruct` | LUMI | Frame contact judgments |
 | `openbmb/MiniCPM-o-4_5` | LUMI | Frame judgments, audio and TTS disabled |
@@ -168,7 +176,26 @@ Embed 5 space](https://docs.cohere.com/docs/cohere-embed) enables a fourth
 configuration, not a fourth embedding checkpoint. The original adaptive router,
 mean, box overlap and player distance remain deterministic rules.
 
-## Optional Rerank 5 comparison (CPU client, hosted inference)
+## Rerank 5 as a candidate router
+
+    sbatch -A project_465002996 hockey.slurm --rerank-router both --cohere-key-file /private/path/key --allow-routing-upload --max-router-calls 20
+
+The zone-entry router compares near, crossing and sustained tracking rules.
+It does not use the separate contact pilot or send media.
+
+After the shared bypass gate, Fast and Pro rank fixed capability descriptions
+using task, ordinal cost and channel quality (missing, low, medium from 0.4,
+high from 0.8). No media, identifiers, predictions or labels are uploaded.
+Equal scores preserve cost order. Missing outputs fall through to the next
+candidate. This selects frozen outputs, not live inference. Silent inversions
+cannot change the ranking if quality stays constant.
+
+One request per distinct non-bypassed context per tier, capped across tiers.
+Join decisions to routing.jsonl by policy and routing_context = context for
+relevance scores, order, API request_ns and reported billing units. Policy
+timing covers cached routing only. Local energy excludes hosted computation.
+
+## Optional Rerank 5 commentary comparison (CPU client, hosted inference)
 
 Use only authorized contact-task transcripts. This is a separate zero-shot
 ranking baseline, not a model router or a Stathletes tracking classifier.
