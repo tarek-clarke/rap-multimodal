@@ -6,7 +6,87 @@ commentary evidence becomes unreliable. A follow-up to
 No league data, model weights, credentials or ingestion code included.
 The core replay uses Python 3.11+ standard library. Run from the repository root.
 
-## LUMI-G: optional embedding experiment
+## Pipeline
+
+```mermaid
+flowchart TD
+    A["Post-ingestion JSONL"] --> B["Validate clocks, labels and game splits"]
+    B --> T["Test transcripts"]
+    B --> F["Sampled PNG or JPEG frames"]
+    B --> S["Existing scores: tracking, video or commentary"]
+    T --> M["MiniLM on LUMI-G"]
+    T --> G{"Key and upload approval?"}
+    F --> G
+    G -- Yes --> P["Cohere Embed 5 Pro"]
+    G -- Yes --> Q["Cohere Embed 5 Fast"]
+    G -- No --> N["No hosted calls or raw frame scoring"]
+    P --> X["Pro anchors + Fast queries"]
+    Q --> X
+    P --> C["Cosine scores per channel"]
+    Q --> C
+    M --> C
+    X --> C
+    C --> D["Separate replays with matched fault masks"]
+    S --> D
+    D --> E["Apply faults and enforce arrival deadline"]
+    E --> R["Single channels, mean and adaptive router"]
+    R --> H["Positive, negative or abstain"]
+    H --> I["Decisions, metrics and provenance"]
+```
+
+## All learned models currently wired into the pipeline
+
+| Model ID | Where | Role |
+|---|---|---|
+| `sentence-transformers/all-MiniLM-L6-v2` | LUMI-G via Sentence Transformers | Local transcript baseline |
+| `embed-v5.0-pro` | Optional Cohere API | Reference phrases, frames and transcripts |
+| `embed-v5.0-fast` | Optional Cohere API | Reference phrases, frames and transcripts |
+
+These are implemented adapters, not validated league results. The [shared
+Embed 5 space](https://docs.cohere.com/docs/cohere-embed) enables a fourth
+configuration, not a fourth model. The adaptive router, mean, box overlap
+and player distance are deterministic rules. No Gemma, Qwen, Whisper,
+detector, trained router or private Embed 5 weights are loaded.
+
+## LUMI-G: contact media pilot
+
+From the checkout on LUMI, use the input contract below. Add test transcripts
+and optionally sampled frames in place of corresponding scored signals:
+
+```jsonl
+{"source":"observed","game":"g1","task":"contact","kind":"window","split":"test","start_ms":0,"end_ms":1000,"label":1}
+{"source":"observed","game":"g1","task":"contact","kind":"transcript","text":"They collide","time_ms":400,"available_ms":800,"quality":0.8}
+{"source":"observed","game":"g1","task":"contact","kind":"frame","file":"frames/400.jpg","time_ms":400,"available_ms":500,"quality":0.9}
+```
+
+    sbatch -A project_465002996 lumi.slurm --media data/contact.jsonl
+
+Local only: MiniLM scores transcripts, raw frames are omitted from its
+replay. Supply precomputed video and tracking scores for local fusion.
+No frame extraction, transcription or timestamp estimation is performed.
+Prepare 1–256 test media items total, including at least one transcript.
+Frames must be under the JSONL directory and at most 1 MB each.
+
+Only with permission to send **all test-game frame bytes (including metadata)
+and transcript text** to Cohere, a compatible allocation and outbound HTTPS:
+
+    sbatch -A project_465002996 lumi.slurm --media data/contact.jsonl --cohere-key-file /absolute/private/path/cohere.key --allow-media-upload
+
+Cloud branches run alongside MiniLM. Each embeds two fixed contact anchors
+as documents and test inputs as separate queries in batches of four. No
+labels, IDs or precomputed tracking scores are included in API payloads.
+Only pass intended evidence: admission deadlines apply during replay,
+not before embedding. Sanitize frames and transcripts before submission.
+
+Six runs: MiniLM, Pro and Fast transcript baselines; Pro and Fast with
+frames and transcripts; Pro anchors with Fast queries using cached vectors.
+All retain precomputed signals. Frame and transcript scores fuse only at
+decision time. The media pilot stores derived scores, input hashes and
+encoding metadata, not raw media. Costs belong to the two hosted request
+streams, not to the reused configurations. No actual inference latency is
+added to supplied availability timestamps. Compare matched modalities.
+
+## LUMI-G: synthetic embedding smoke test
 
 On the LUMI login node, from this checkout:
 
@@ -22,7 +102,7 @@ Requires the prior RAP v9 Singularity environment and offline MiniLM cache.
 Override RAP_V9_ROOT, LUMI_SIF, RAP_SITE, RAP_CACHE or RAP_MINILM (local
 MiniLM snapshot directory) before submission if the scratch paths changed.
 One MI250X GCD runs MiniLM; CPU handles replay. No CPU inference fallback.
-The optional API calls run concurrently with local inference and send only
+Without --media, optional API calls run concurrently with local inference and send only
 seven hardcoded synthetic phrases once to each Embed 5 model (Pro and Fast).
 No key goes into Git, Slurm arguments or reports. Cloud failures fail the job;
 check individual output directories for partial results.

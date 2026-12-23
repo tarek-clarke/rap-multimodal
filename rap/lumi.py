@@ -1,4 +1,4 @@
-"""LUMI-only synthetic pilot; hosted backends never receive external files."""
+"""LUMI pilot. External uploads require explicit permission."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -25,15 +25,14 @@ PROMPTS = (
 )
 
 
-def cloud(model, path):
+def request_embeddings(model, path, body):
     info = path.stat()
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise PermissionError("Use an owner-only secret file (chmod 600)")
     key = path.read_text().strip()
     if not key:
         raise ValueError("empty key")
-    body = dict(model=model, texts=PROMPTS, input_type="search_document",
-                embedding_types=["float"], output_dimension=1024)
+    body = dict(body, model=model, embedding_types=["float"], output_dimension=1024)
     req = Request("https://api.cohere.com/v2/embed", data=dump(body).encode(),
                   headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
     with urlopen(req, timeout=45) as response:
@@ -41,8 +40,12 @@ def cloud(model, path):
     return data["embeddings"]["float"], data.get("meta", {}).get("billed_units")
 
 
-def scores(vectors):
-    if len(vectors) != len(PROMPTS) or len(set(map(len, vectors))) != 1:
+def cloud(model, path):
+    return request_embeddings(model, path, dict(texts=PROMPTS, input_type="search_document"))
+
+
+def scores(vectors, expected=len(PROMPTS)):
+    if len(vectors) != expected or len(set(map(len, vectors))) != 1:
         raise ValueError("unexpected embedding shape")
     def normalize(v):
         norm = math.hypot(*v)
@@ -78,6 +81,10 @@ def benchmark(root, model, encode, rows, device):
                     prompts=PROMPTS, vectors=embeddings, scores=values,
                     fixture_sha256=hashlib.sha256((root/"fixture.jsonl").read_bytes()).hexdigest())
     (folder/"embedding.json").write_text(dump(metadata))
+    replay(folder, evidence)
+
+
+def replay(folder, evidence):
     for case in ("video", "tracking", "commentary", "video+tracking", "video+tracking+commentary"):
         run(argparse.Namespace(input=evidence, out=folder/case, targets=case.split("+"),
                                delay_ms=2000, budget_ms=0, seed=42, step=5))
@@ -87,7 +94,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("out", type=Path)
     parser.add_argument("--cohere-key-file", type=Path)
+    parser.add_argument("--media", type=Path)
+    parser.add_argument("--allow-media-upload", action="store_true")
     args = parser.parse_args()
+    if args.allow_media_upload and not (args.media and args.cohere_key_file):
+        parser.error("media upload requires --media and --cohere-key-file")
+    if args.media and args.cohere_key_file and not args.allow_media_upload:
+        parser.error("external media submission requires --allow-media-upload")
     if not os.environ.get("SLURM_JOB_ID"):
         parser.error("submit via lumi.slurm")
     import torch
@@ -96,6 +109,10 @@ def main():
     from sentence_transformers import SentenceTransformer
     local = SentenceTransformer(os.environ.get("RAP_MINILM", LOCAL), device="cuda:0")
     args.out.mkdir(parents=True, exist_ok=False)
+    if args.media:
+        from .media import compare
+        compare(args.out, args.media, local, args.cohere_key_file, args.allow_media_upload)
+        return
     path = args.out/"fixture.jsonl"
     demo(path)
     rows = [json.loads(line) for line in path.read_text().splitlines()]
