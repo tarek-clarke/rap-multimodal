@@ -101,6 +101,11 @@ class Router:
         self.model = RandomForestClassifier(n_estimators=100, random_state=args.seed,
                                             n_jobs=1).fit(X, y)
         self.rank = lru_cache(maxsize=65536)(self._rank)
+        self.aer = None
+        if getattr(args, "aer", False):
+            from .aer import AerRanker
+            self.aer = AerRanker(self.candidates, X, y, args)
+            self.simulate = lru_cache(maxsize=65536)(self.aer)
 
     def evaluate(self, name, key, targets, fault):
         e = evidence_at(self.candidates[name], key, self.budget, targets, fault, self.delay)
@@ -112,12 +117,18 @@ class Router:
         probs = dict(zip(self.model.classes_, self.model.predict_proba([x])[0]))
         return sorted(self.candidates, key=lambda name: -probs.get(name, 0.))
 
-    def dispatch(self, e, key, targets, fault):
+    def dispatch(self, e, key, targets, fault, trace=None):
         score = gate(e)
         if score is not None:
             return score, "bypass", []
         attempted = []
-        for name in self.rank(features(e)):
+        x = features(e)
+        order = self.rank(x)
+        if trace is not None:
+            ranking, votes = self.simulate(x)
+            trace.update(votes=votes, forest_fallback=not ranking)
+            order = ranking or order
+        for name in order:
             attempted.append(name)
             score = self.evaluate(name, key, targets, fault)
             if score is not None:

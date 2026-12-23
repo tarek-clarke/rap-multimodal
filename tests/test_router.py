@@ -59,3 +59,16 @@ class Dispatch(unittest.TestCase):
         (self.args.input.parent/"b").write_bytes(dataset("video", [.1,.2,.3]))
         with self.assertRaisesRegex(ValueError, "mismatched"):
             Router(self.raw, self.args)
+
+    def test_aer(self):
+        from rap.aer import circuit
+        qc, _, theta = circuit()
+        self.assertEqual((qc.num_qubits, len(theta), qc.count_ops()["cx"]), (13,26,20))
+        self.args.aer = True
+        self.args.aer_device = "CPU"
+        self.args.aer_maxiter = 28
+        self.args.aer_shots = 384
+        run(self.args)
+        rows = [json.loads(r) for r in (self.args.out/"decisions.jsonl").read_text().splitlines()]
+        votes = [sum(r["aer"]["votes"]) for r in rows if r["policy"] == "rap-aer"]
+        self.assertEqual(votes, [384]*10)
