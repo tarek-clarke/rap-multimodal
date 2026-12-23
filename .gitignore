@@ -1,0 +1,12 @@
+*
+!*/
+!.gitignore
+!README.md
+!rap/*.py
+!tests/*.py
+!.github/workflows/test.yml
+!requirements-vision.txt
+data/
+runs/
+.venv/
+__pycache__/
