@@ -13,13 +13,22 @@ flowchart TD
     A["Post-ingestion JSONL"] --> B["Validate clocks, labels and game splits"]
     B --> T["Test transcripts"]
     B --> F["Sampled PNG or JPEG frames"]
+    A --> W["Whisper Large v3: audio clips to transcripts"]
+    W --> T
+    F --> V["Gemma 4 / Qwen3-VL / MiniCPM: frame decision"]
+    F --> Y["YOLO11s + ByteTrack: select pair and score overlap"]
+    F --> L["Qwen3-VL Embedding or private Embed 5"]
+    T --> L
+    L --> C
+    V --> D
+    Y --> D
     B --> S["Existing scores: tracking, video or commentary"]
     T --> M["MiniLM on LUMI-G"]
     T --> G{"Key and upload approval?"}
     F --> G
     G -- Yes --> P["Cohere Embed 5 Pro"]
     G -- Yes --> Q["Cohere Embed 5 Fast"]
-    G -- No --> N["No hosted calls or raw frame scoring"]
+    G -- No --> N["No hosted calls"]
     P --> X["Pro anchors + Fast queries"]
     Q --> X
     P --> C["Cosine scores per channel"]
@@ -29,7 +38,7 @@ flowchart TD
     C --> D["Separate replays with matched fault masks"]
     S --> D
     D --> E["Apply faults and enforce arrival deadline"]
-    E --> R["Single channels, mean and adaptive router"]
+    E --> R["Single channels, mean, adaptive and optional forest"]
     R --> H["Positive, negative or abstain"]
     H --> I["Decisions, metrics and provenance"]
 ```
@@ -39,14 +48,70 @@ flowchart TD
 | Model ID | Where | Role |
 |---|---|---|
 | `sentence-transformers/all-MiniLM-L6-v2` | LUMI-G via Sentence Transformers | Local transcript baseline |
-| `embed-v5.0-pro` | Optional Cohere API | Reference phrases, frames and transcripts |
-| `embed-v5.0-fast` | Optional Cohere API | Reference phrases, frames and transcripts |
+| `embed-v5.0-pro` / `embed-v5.0-fast` | Cohere API or licensed loopback server | Reference phrases, frames and transcripts |
+| `google/gemma-4-E2B-it`, `google/gemma-4-E4B-it`, `google/gemma-4-12B-it` | LUMI | Frame contact judgments |
+| `Qwen/Qwen3-VL-4B-Instruct`, `Qwen/Qwen3-VL-8B-Instruct` | LUMI | Frame contact judgments |
+| `openbmb/MiniCPM-o-4_5` | LUMI | Frame judgments, audio and TTS disabled |
+| `Qwen/Qwen3-VL-Embedding-2B` | LUMI | Image and text similarity |
+| `openai/whisper-large-v3` | LUMI | Audio transcription |
+| `yolo11s.pt` + ByteTrack | LUMI | Person detection and track IDs |
+| scikit-learn RandomForestClassifier | CPU in replay | Estimate which channel to trust |
 
 These are implemented adapters, not validated league results. The [shared
 Embed 5 space](https://docs.cohere.com/docs/cohere-embed) enables a fourth
-configuration, not a fourth model. The adaptive router, mean, box overlap
-and player distance are deterministic rules. No Gemma, Qwen, Whisper,
-detector, trained router or private Embed 5 weights are loaded.
+configuration, not a fourth embedding checkpoint. The original adaptive router,
+mean, box overlap and player distance remain deterministic rules.
+
+## LUMI-G local workers (no hosted API fallback)
+
+Each job loads one staged model. Supply approved offline snapshots, a ROCm
+PyTorch container via LUMI_SIF and matching packages via RAP_SITE. Use
+separate environments for incompatible model versions. No automatic installs
+or model downloads. Check the model licenses before staging. Set --time
+according to your input size; the default allocation is a 15-minute pilot.
+
+    sbatch -A project_465002996 lumi.slurm local --model gemma-e4b --weights /path/to/snapshot --input data/contact.jsonl
+    sbatch -A project_465002996 lumi.slurm local --model qwen-embed --weights /path/to/snapshot --input data/contact.jsonl --forest
+
+- Frame workers: gemma-e2b, gemma-e4b, gemma-12b, qwen-4b, qwen-8b,
+  minicpm. Require Pillow, accelerate and checkpoint-compatible Transformers
+  (use a Gemma 4-capable build for Gemma). For minicpm only, audit the local
+  checkpoint Python code before adding --reviewed-code. Supply individual
+  frames, ideally cropped to the relevant pair. YES/NO map to 1/0; UNKNOWN
+  omits the observation, not a negative. No temporal reasoning is implied.
+- minilm uses sentence-transformers and ignores raw frames. qwen-embed uses
+  the [official embedder](https://huggingface.co/Qwen/Qwen3-VL-Embedding-2B)
+  with qwen-vl-utils and the audited upstream scripts.qwen3_vl_embedding
+  module on RAP_SITE. It scores each image and transcript separately.
+- private-pro and private-fast take --port 8000 instead of --weights.
+  Provide a licensed, already running same-node server exposing Cohere
+  /v2/embed or --api vllm for /v1/embeddings with chat messages and 1024
+  dimensions. Bind only to loopback on a trusted isolated node. No server,
+  entitlement or private weights are supplied. vLLM must have a compatible
+  embedding template; that mode does not transmit Cohere input_type.
+  Verify reference/query parity before comparing to hosted scores.
+- whisper requires Transformers, NumPy and 16 kHz mono PCM16 WAV clips
+  up to 30 seconds. Use kind audio with file instead of transcript text;
+  available_ms must include the full clip. Pass the resulting transcribed.jsonl
+  to the next local worker with --media-root pointing to the original data
+  directory. Review and align commentary before use. For hosted runs place
+  the reviewed JSONL beside its media tree.
+- tracks takes --weights /path/to/yolo11s.pt and requires ultralytics,
+  lap and OpenCV. Use consecutive frames from one camera per game. Reconcile
+  ByteTrack IDs with player identities independently. For one game use
+  python3 -m rap.contact windows.jsonl scored.jsonl --tracks runs/lumi-JOBID/tracks.jsonl --pair 1 2
+  then use scored.jsonl in replay. Missing pairs provide no evidence.
+
+Workers preserve existing numeric signals. Avoid duplicate channel timestamps.
+For multiple branches, merge disjoint signal rows with one set of windows;
+do not combine predictions from competing models as independent observations.
+Use --forest on a scoring worker or python3 -m rap run scored.jsonl runs/rf --forest.
+Supply disjoint train and test games with both correct and incorrect clean
+training decisions. The 100-tree forest estimates channel correctness from
+scores, qualities, missingness and candidate identity. It picks the highest
+estimated available channel; ties use video, tracking, commentary order.
+Fit time is outside replay; repeated forest decisions are cached. Pilot-only
+signals and timings are not hardware benchmark results.
 
 ## LUMI-G: contact media pilot
 
@@ -167,9 +232,9 @@ camera in x,y,width,height or planar positions in metres. Video evidence
 is twice the intersection divided by the smaller area, capped at one;
 tracking evidence falls linearly from one to zero over two metres.
 These are uncalibrated proximity heuristics, not proof of physical contact.
-For real work calibrate on separate games. Raw frame detection, speech
-recognition, player identification and league-specific synchronization are
-not bundled. No external processing is enabled.
+For real work calibrate on separate games. The optional workers above handle
+person detection and speech recognition, but not player identification or
+league-specific synchronization. The geometry adapter runs offline.
 
 ## Experiment
 
