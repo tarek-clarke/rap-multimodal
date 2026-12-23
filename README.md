@@ -6,6 +6,26 @@ commentary evidence becomes unreliable. A follow-up to
 No league data, model weights, credentials or ingestion code included.
 The core replay uses Python 3.11+ standard library. Run from the repository root.
 
+## Big Data Cup research data
+
+Review the [2025 terms](https://github.com/bigdatacup/Big-Data-Cup-2025/blob/main/legal.md),
+[2026 terms](https://github.com/bigdatacup/Big-Data-Cup-2026/blob/main/legal.md)
+and [Sport Performance Lab license](https://github.com/Sport-Performance-Lab/SPL-Open-Data/blob/d510cc472f80efa867def667f6b3d806085cc94d/LICENSE)
+before use. From the checkout on a network-enabled machine with curl:
+
+    python3 -m rap.fetch_hockey
+
+Downloads about 951 MB to ignored `data/stathletes/`. The 2025 and 2026
+folders contain Stathletes Data release CSVs. The 2027 folder contains the
+Sport Performance Lab goalie JSONs at a pinned revision. No videos, external
+code or credentials are needed. The raw files are not yet contact-task JSONL.
+Do not commit them or upload to hosted models without permission.
+
+Rerun to resume missing files without replacing existing ones. The local
+manifest records sources, sizes, SHA-256 and available upstream digests.
+Some assets (notably 2025) have no upstream hash. Archive the manifest
+with your experiment and compare it across machines before benchmarking.
+
 ## Pipeline
 
 ```mermaid
