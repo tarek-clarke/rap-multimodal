@@ -37,6 +37,44 @@ dataset and is not an independent replication.
 [58,828 records](results/hockeyai/full.jsonl) · [Pooled and per-seed metrics](results/hockeyai/summary.json)
 · [Code](hockey_smoke.py) (full mode: HOCKEY_FULL=1, Slurm indices 0–11).
 
+## McGill NHL tracking: E2 and E5 feasibility
+
+The [McGill Hockey Player Tracking Dataset](https://github.com/grant81/hockeyTrackingDataset)
+provides 22 training clips and three test clips in MOT-style box annotations.
+We ran E2 hold-last and constant-velocity recovery on all test clips at 20%,
+50% and 80% loss, using random missing frames and 15-frame burst blocks.
+The maximum history/gap is 30 frames. Frame IDs are known; this is not
+image-based re-identification.
+
+E5 is a preliminary decision-tree router between hold-last and constant
+velocity. Features are gap, available history interval, absolute velocity
+components and speed. Training minimizes squared position error on the
+training clips. Results below pool six deterministic masks per condition
+over the three test clips. Position RMSE is in pixels; coverage is the
+fraction of masked boxes with a causal prediction.
+
+| Mask | Loss | Coverage | Hold RMSE | Velocity RMSE | E5 RMSE | Oracle RMSE |
+|---|---:|---:|---:|---:|---:|---:|
+| Random | 20% | 99.6% | 7.27 | **1.93** | 1.93 | 1.71 |
+| Random | 50% | 99.4% | 12.81 | **3.38** | 3.38 | 3.04 |
+| Random | 80% | 98.4% | 32.04 | **12.46** | 12.51 | 10.96 |
+| 15-frame bursts | 20% | 91.5% | 63.44 | **26.59** | 27.26 | 22.67 |
+| 15-frame bursts | 50% | 71.6% | 74.14 | **31.24** | 32.34 | 27.14 |
+| 15-frame bursts | 80% | 33.3% | 80.05 | **36.19** | 37.36 | 30.97 |
+
+The first E5 tree did not beat the velocity baseline; at burst loss it was
+slightly worse. The oracle column selects the lower-error method after
+observing the hidden ground truth and is an unattainable upper bound. This
+is a useful negative feasibility result, not evidence of a successful
+adaptive router. Coverage falls sharply for long bursts, so abstention and
+coverage-risk trade-offs merit evaluation. The router was trained on only
+22 clips and tested on three; results are preliminary and lack game-level
+confidence intervals. Duplicate player IDs in some training annotations
+were excluded as ambiguous; test annotations were left unchanged.
+
+[E2 raw outputs and manifests](results/mcgill/e2/) · [E5 predictions and metrics](results/mcgill/e5.json)
+· [E5 training script](mcgill_route.py) · [summary validator](mcgill_summary.py)
+
 ## HockeyAI: spatial corruption pilot
 
 On 64 sampled SHL frames (734 annotated objects), Telea inpainting

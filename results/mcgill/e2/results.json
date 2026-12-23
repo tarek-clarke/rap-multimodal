@@ -1,0 +1,59 @@
+{
+  "results": [
+    {
+      "clip": "CAR_VS_BOS_2019_001",
+      "method": "hold",
+      "masked_boxes": 27665,
+      "recovered": 18775,
+      "coverage": 0.6786553406831737,
+      "rmse_px": 79.66825523471572,
+      "replay_ns": 261865146
+    },
+    {
+      "clip": "CAR_VS_BOS_2019_001",
+      "method": "velocity",
+      "masked_boxes": 27665,
+      "recovered": 18775,
+      "coverage": 0.6786553406831737,
+      "rmse_px": 37.57120802471955,
+      "replay_ns": 286086433
+    },
+    {
+      "clip": "CAR_VS_BOS_2019_002",
+      "method": "hold",
+      "masked_boxes": 10489,
+      "recovered": 9295,
+      "coverage": 0.8861664601010583,
+      "rmse_px": 80.1185495347919,
+      "replay_ns": 121457819
+    },
+    {
+      "clip": "CAR_VS_BOS_2019_002",
+      "method": "velocity",
+      "masked_boxes": 10489,
+      "recovered": 9295,
+      "coverage": 0.8861664601010583,
+      "rmse_px": 29.372554091113617,
+      "replay_ns": 119480324
+    },
+    {
+      "clip": "PIT_VS_WAS_2016_001",
+      "method": "hold",
+      "masked_boxes": 13076,
+      "recovered": 8729,
+      "coverage": 0.667558886509636,
+      "rmse_px": 67.41978873227636,
+      "replay_ns": 123144132
+    },
+    {
+      "clip": "PIT_VS_WAS_2016_001",
+      "method": "velocity",
+      "masked_boxes": 13076,
+      "recovered": 8729,
+      "coverage": 0.667558886509636,
+      "rmse_px": 26.688805870701422,
+      "replay_ns": 133169423
+    }
+  ],
+  "seconds": 1.3347673380048946
+}
