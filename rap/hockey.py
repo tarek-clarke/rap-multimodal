@@ -42,7 +42,7 @@ def events(path, game, split, timeline):
     return positives, overtime
 
 
-def tracks(paths, stats, spatial):
+def tracks(paths, stats, spatial, mask=None):
     by_window = defaultdict(list)
     for path in paths:
         with path.open(encoding="utf-8-sig") as f:
@@ -50,9 +50,19 @@ def tracks(paths, stats, spatial):
             header = next(stream)
             x = header.index("Rink Location X (Feet)")
             y = header.index("Rink Location Y (Feet)")
+            previous = None
             for row in stream:
                 if not row:
                     continue
+                if mask:
+                    key = (row[1], row[0])
+                    if key != previous:
+                        previous = key
+                        hidden = mask(*key)
+                        stats["frames"] += 1
+                        stats["hidden_frames"] += int(hidden)
+                    if hidden:
+                        continue
                 idx = window(row[1], row[2])
                 channel = row[3] if row[3] == "Puck" else row[4]
                 if idx is not None and channel in ("Puck", "Home", "Away"):
@@ -101,7 +111,7 @@ def estimates(seq):
     return out
 
 
-def freeze(root, out):
+def freeze(root, out, frame_mask=None):
     manifest = root/"manifest.json"
     entries = json.loads(manifest.read_bytes())
     for item in entries:
@@ -129,8 +139,11 @@ def freeze(root, out):
             stats = Counter(entries=sum(labels.values()), positive_windows=len(labels),
                             excluded_ot_entries=ot, windows=720)
             spatial = defaultdict(lambda: defaultdict(list))
-            points = tracks(paths, stats, spatial)
-            if not points:
+            mask = None
+            if split == "test" and frame_mask:
+                mask = lambda period, image: frame_mask(game, period, image)
+            points = tracks(paths, stats, spatial, mask)
+            if not points and not mask:
                 raise ValueError(f"no puck clocks: {game}")
             meta = dict(source="observed", game=game.rstrip(".-"), task="zone_entry")
             for idx in range(720):
@@ -150,6 +163,9 @@ def freeze(root, out):
             audit[game] = dict(stats, split=split)
     (out/"events.jsonl").write_text("\n".join(timeline)+"\n")
     (out/"geometry.jsonl").write_text("\n".join(features)+"\n")
+    if frame_mask:
+        (out/"coverage.json").write_text(json.dumps(audit, indent=2))
+        return
     for name, rows in lines.items():
         raw = ("\n".join(rows)+"\n").encode()
         load(raw)

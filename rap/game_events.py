@@ -83,7 +83,7 @@ def evaluate(folder, out):
                 return [v for c in channels for v in r["channels"].get(c, [0]*9)]
             fit = [r for r in train if any(vector(r))]
             available = [i for i,r in enumerate(test) if any(vector(r))]
-            if not fit or not available:
+            if not fit:
                 raise ValueError(f"missing {mode} tracking")
             names = sorted(counts["train"])
             y = [[int(target(r)[name] > 0) for name in names] for r in fit]

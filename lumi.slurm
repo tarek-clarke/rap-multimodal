@@ -27,6 +27,11 @@ export SINGULARITYENV_YOLO_OFFLINE=true
 export SINGULARITYENV_YOLO_AUTOINSTALL=false
 unset COHERE_API_KEY
 entry=rap.lumi
+if [[ ${1:-} == experiment ]]; then
+    shift
+    srun --gpus-per-task=1 singularity exec "$sif" python3 -m rap.experiments "runs/experiment-$SLURM_JOB_ID" "$@" --cell "${SLURM_ARRAY_TASK_ID:-0}"
+    exit
+fi
 if [[ ${1:-} == route ]]; then
     shift
     input=${1:?supply base signals}

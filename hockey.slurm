@@ -10,6 +10,11 @@ set -euo pipefail
 umask 077
 cd "${SLURM_SUBMIT_DIR:?}"
 py=${RAP_PYTHON:-python3}
+if [[ ${1:-} == experiment ]]; then
+    shift
+    "$py" -m rap.experiments "runs/experiment-$SLURM_JOB_ID" "$@" --cell "${SLURM_ARRAY_TASK_ID:-0}"
+    exit
+fi
 if [[ ${1:-} == rerank ]]; then
     shift
     "$py" -m rap.rerank "runs/rerank-$SLURM_JOB_ID" "$@"

@@ -6,6 +6,69 @@ commentary evidence becomes unreliable. A follow-up to
 No league data, model weights, credentials or ingestion code included.
 The core replay uses Python 3.11+ standard library. Run from the repository root.
 
+## Four independent recovery experiments (LUMI)
+
+Run from this checkout with authorized local files only. No downloads or cloud
+calls by these commands. Use Python 3.11+, scikit-learn and NumPy on CPU
+(`RAP_PYTHON`); add opencv-python-headless for E4. E3 needs the LUMI-G
+container below plus Pillow, Ultralytics and a trusted local checkpoint.
+Start with **one cell**, then check coverage, elapsed time and quota:
+
+    sbatch -A project_465002996 --array=10 hockey.slurm experiment e1 data/stathletes
+    sbatch -A project_465002996 --array=10 hockey.slurm experiment e2 data/mcgill
+    sbatch -A project_465002996 --array=10 lumi.slurm experiment e3 data/hockeyai --weights /path/hockey.pt
+    sbatch -A project_465002996 --array=10 hockey.slurm experiment e4 data/tempuckey --target both
+
+Cell 10 = 50% loss. Replace 10 with 0-20%2 for one seed or 0-209%2
+for ten seeds (two concurrent jobs). Cell i uses seed 42+floor(i/21)
+at 5*(i mod 21) percent. Repeated clean cells are controls, not independent
+samples. SHA256-based random masks are nested within a seed and shared by
+methods. Percentages are sampling probabilities, not exact fractions.
+Each task rereads the staged files; check I/O costs before scaling.
+For E1, E2 or video-only E4, also try --fault burst --block 15
+(randomly drop aligned 15-frame blocks). Clean training data never masked.
+
+Outputs: runs/experiment-JOBID/{manifest,results}.json using the individual
+Slurm task ID. Inspect results.json for completion. After completion use
+`python3 -m rap.measure JOBID runs/experiment-JOBID/energy.json`
+with the accounting caveats below. No pooling scores across studies.
+
+1. **E1 Stathletes**: stage the verified Big Data Cup files below. Mask
+   entire test frames including all skaters and the puck before aggregating
+   geometry. See frozen/coverage.json and events/scores.csv. The latter
+   compares the three tracking baselines below, not the separate RAP score
+   perturbation experiment. No spatial interpolation in this arm.
+2. **E2 [McGill](https://github.com/grant81/hockeyTrackingDataset)**:
+   stage MOT_Challenge_Sytle_Label/test/CLIP/gt.txt (upstream spelling).
+   Hide all boxes at selected frames. Compare causal hold vs constant velocity
+   using prior visible box centres (hold with insufficient history), up to
+   --gap 30 frames. Per-clip coverage and pixel RMSE on hidden annotations.
+   Assumes known player IDs; not image-based tracking or re-identification.
+   At zero loss there is nothing to reconstruct.
+3. **E3 [HockeyAI](https://huggingface.co/datasets/SimulaMet-HOST/HockeyAI)**:
+   export frames/STEM.jpg and annotations/STEM.txt (normalized YOLO);
+   supply classes.json (seven class names in ID order) and test.txt (one
+   held-out stem per line). Keep test games out of checkpoint training.
+   Masks black 32px tiles, not temporal gaps. Greedy class-specific IoU
+   >=0.50 matching at confidence 0.25. F1, not mAP. Latency includes
+   prediction and CPU transfer, excluding masking. No generic COCO weights.
+4. **E4 [Tempuckey](https://github.com/R2D2oid/Tempuckey-Dataset)**:
+   use annotations/tempuckey_annotations_splits.csv, separately authorized
+   videos/NAME.mp4 and subtitles.jsonl with clip-relative millisecond cues:
+   `{"video":"NAME.mp4","start_ms":0,"end_ms":900,"text":"the draw"}`.
+   Supply games.csv with header `video,game,split` and one row per included
+   video, verified source game ID and train/test. Do not trust annotation
+   splits (a single video may span subsets). Use constant-frame-rate clips
+   matching original frame numbering. We assume [beg_frame,end_frame)
+   and count overlap with each one-second window; unmarked intervals are
+   treated as negatives. Both actions need examples and negatives in training.
+   Compare --target video, text and both (independent frame/cue drops).
+   Video uses grayscale spatial mean and temporal standard deviation per
+   downsampled pixel; subtitles use TF-IDF. Balanced logistic classifiers,
+   mean and adaptive fusion. Missing channels abstain when used alone.
+   Latency covers cached fusion; batch scoring separately timed. This is
+   retrospective, not streaming. Check subtitle lag and clip selection bias.
+
 ## Big Data Cup research data
 
 Review the [2025 terms](https://github.com/bigdatacup/Big-Data-Cup-2025/blob/main/legal.md),
