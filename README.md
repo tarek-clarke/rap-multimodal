@@ -13,16 +13,44 @@ Download the [pilot results](results/bsu/): [reconstruction sweep](results/bsu/r
 and [Cohere batch usage](results/bsu/cohere.json). Frame IDs are zero-based
 indices at 5 Hz. Raw media and embedding vectors are excluded.
 
-**Linear interpolation had the highest PSNR at all 19 tested loss rates.**
-This is a pixel reconstruction result for one highlight, not evidence that
-interpolation best preserves passes, hits or zone entries.
+**At 8 of 19 loss rates, the best pixel reconstruction did not best preserve
+the detector's person count.** This is a consistency check on one highlight,
+not a measure of player or event accuracy.
 
 Source: [BSU Men's Hockey, Northern Michigan End Match In OT](https://commons.wikimedia.org/wiki/File:BSU_Men%27s_Hockey,_Northern_Michigan_End_Match_In_OT.webm)
 ([English captions](https://commons.wikimedia.org/wiki/TimedText:BSU_Men%27s_Hockey,_Northern_Michigan_End_Match_In_OT.webm.en.srt)).
 The 66-second clip yielded 331 RGB samples at 5 Hz, resized to 640 × 360.
 The captions supply timing, not ground-truth player or game-event labels.
 
-### Missing-frame recovery
+### Matched-mask detector comparison
+
+TalTech A100 job `1185688` ran four methods on identical missing frames
+at each loss rate. [All 76 measurements](results/bsu/matched-1185688.jsonl)
+include frame IDs, original and reconstructed person counts, PSNR, timing
+and device energy. [Evaluation script](bsu_matched.py).
+
+| Method | Mean PSNR (dB) ↑ | Mean count MAE ↓ | Mean GPU J per rate |
+|---|---:|---:|---:|
+| Repeat previous | 16.10 | 0.3504 | 461.21 |
+| Equal-weight average | 18.40 | 0.2327 | 464.38 |
+| Linear interpolation | 18.66 | 0.2333 | 466.85 |
+| Adaptive heuristic | 17.18 | 0.2857 | 459.57 |
+
+Linear interpolation led PSNR outright at 18 rates and tied averaging at
+5%. Averaging alone minimized count error at 30–40% and 80–95% loss in
+five-point steps. The adaptive rule alone minimized it at 75%. At the
+other 11 rates linear interpolation won or tied on both metrics. The mean
+MAE gap between averaging and linear interpolation was only 0.00064.
+
+Each rate has equal weight. Averaging uses the two nearest surviving
+neighbors equally; linear interpolation weights them by temporal distance.
+MAE compares SSDLite320 MobileNetV3 person counts (confidence ≥ 0.5)
+against its own predictions on the original frames, not human labels.
+The GPU counter spans recovery and detector inference with count transfer,
+not recovery alone. Timings separate those steps. The nested masks share
+frames, so the 19 rates are not independent trials.
+
+### Original three-method missing-frame sweep
 
 TalTech job `1185666` used one seeded shuffle (42) of the 329 interior
 samples. Each loss rate from 5% to 95% in five-point steps masked a longer
