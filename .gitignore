@@ -3,6 +3,7 @@
 !.gitignore
 !README.md
 !lumi.slurm
+!hockey.slurm
 !rap/*.py
 !tests/*.py
 !.github/workflows/test.yml

@@ -68,4 +68,6 @@ class Replay(unittest.TestCase):
                 run(args)
             args.out = Path(d)/"b"
             run(args)
-            self.assertEqual(stats, json.loads((args.out/"summary.json").read_text()))
+            def stable(rows):
+                return [{k:v for k,v in r.items() if not k.startswith("latency_")} for r in rows]
+            self.assertEqual(stable(stats), stable(json.loads((args.out/"summary.json").read_text())))

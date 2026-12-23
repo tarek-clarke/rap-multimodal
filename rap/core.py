@@ -137,6 +137,10 @@ def metrics(records):
         return a/b if b else None
     return dict(n=n, tp=tp, tn=tn, fp=fp, fn=fn, abstain_pos=ap, abstain_neg=an,
                 coverage=ratio(decided, n), selective_accuracy=ratio(tp+tn, decided),
+                accuracy_including_abstentions=ratio(tp+tn, n),
+                specificity=ratio(tn, tn+fp+an),
+                balanced_accuracy=((tp/(tp+fn+ap)+tn/(tn+fp+an))/2
+                                   if tp+fn+ap and tn+fp+an else None),
                 correct_fraction=ratio(tp+tn, n), precision=ratio(tp, tp+fp),
                 recall=ratio(tp, tp+fn+ap), f1=ratio(2*tp, 2*tp+fp+fn+ap),
                 routes=dict(routes))

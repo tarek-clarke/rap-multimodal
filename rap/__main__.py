@@ -7,6 +7,7 @@ import random
 import time
 
 from .core import CHANNELS, FAULTS, POLICIES, align, fraction, load, metrics, predict
+from .measure import latency
 
 
 def dump(x):
@@ -32,6 +33,7 @@ def demo(path):
 
 
 def run(args):
+    started = time.perf_counter()
     raw = args.input.read_bytes()
     source, task, windows, streams = load(raw)
     policies = POLICIES
@@ -72,6 +74,14 @@ def run(args):
         with (args.out/"oracle.train.jsonl").open("x") as out:
             for record in dispatch.audit:
                 print(dump(record), file=out)
+    manifest["setup_seconds"] = time.perf_counter()-started
+    manifest["timing_scope"] = "policy only; cached decisions included; no upstream inference"
+    if task == "zone_entry" and targets == ["tracking"]:
+        if dispatch:
+            policies = ("tracking", "rap") + (("rap-aer",) if dispatch.aer else ())
+        else:
+            policies = ("tracking",)
+        manifest["policies"] = policies
     scenarios = [("clean", 0)] + [(f, r) for f in FAULTS for r in range(args.step,101,args.step)]
     summaries = []
     baseline = {}
@@ -104,15 +114,17 @@ def run(args):
                         baseline[key] = pred
                     row = dict(game=game, start_ms=start, end_ms=end, label=label, score=score,
                                prediction=pred, route=route, selected=active, changed=evidence!=clean,
-                               clean_prediction=baseline[key], attempts=attempts)
+                               clean_prediction=baseline[key], attempts=attempts, policy_ns=elapsed)
                     print(dump(dict(row, policy=policy, aer=trace, fault=fault, rate_pct=rate,
                                     signals=evidence, policy_ns=elapsed)), file=log)
                     buckets[policy].append(row)
             for policy, records in buckets.items():
                 summaries.append(dict(policy=policy, fault=fault, rate_pct=rate,
                                       selected=selected, changed=changed,
+                                      **latency(r["policy_ns"] for r in records),
                                       lost_correct=sum(r["clean_prediction"] == r["label"] != r["prediction"]
                                                        for r in records), **metrics(records)))
+    manifest["elapsed_seconds"] = time.perf_counter()-started
     for name, obj in [("summary", summaries), ("manifest", manifest)]:
         (args.out/f"{name}.json").write_text(json.dumps(obj, indent=2, allow_nan=False)+"\n")
     print(f"{source}: {len(windows)} test windows, {len(summaries)} comparisons in {args.out}")
