@@ -1,0 +1,17 @@
+{
+  "device": "NVIDIA A100-SXM4-40GB",
+  "samples": 331,
+  "masked": 65,
+  "cues": 53,
+  "covered": 51,
+  "detections": 35,
+  "median_ms": 50.23340706247836,
+  "hold": {
+    "psnr": 19.04897552687234,
+    "count_mae": 0.16923076923076924
+  },
+  "average": {
+    "psnr": 20.67310650203774,
+    "count_mae": 0.2153846153846154
+  }
+}

@@ -1,0 +1,72 @@
+[
+  {
+    "model": "embed-v5.0-fast",
+    "ids": [
+      "30",
+      "55",
+      "80",
+      "105",
+      "130",
+      "155",
+      "180",
+      "205",
+      "230",
+      "255",
+      "280",
+      "305"
+    ],
+    "units": {
+      "input_tokens": 0,
+      "image_tokens": 2688,
+      "text_tokens": 0
+    },
+    "seconds": 2.1367673330241814
+  },
+  {
+    "model": "embed-v5.0-fast",
+    "ids": [
+      "5"
+    ],
+    "units": {
+      "input_tokens": 0,
+      "image_tokens": 224,
+      "text_tokens": 0
+    },
+    "seconds": 0.9939709579921328
+  },
+  {
+    "model": "embed-v5.0-pro",
+    "ids": [
+      "30",
+      "55",
+      "80",
+      "105",
+      "130",
+      "155",
+      "180",
+      "205",
+      "230",
+      "255",
+      "280",
+      "305"
+    ],
+    "units": {
+      "input_tokens": 0,
+      "image_tokens": 2664,
+      "text_tokens": 0
+    },
+    "seconds": 2.1780521670007147
+  },
+  {
+    "model": "embed-v5.0-pro",
+    "ids": [
+      "5"
+    ],
+    "units": {
+      "input_tokens": 0,
+      "image_tokens": 222,
+      "text_tokens": 0
+    },
+    "seconds": 1.4081329999899026
+  }
+]

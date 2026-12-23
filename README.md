@@ -6,6 +6,70 @@ commentary evidence becomes unreliable. A follow-up to
 No league data, model weights, credentials or ingestion code included.
 The core replay uses Python 3.11+ standard library. Run from the repository root.
 
+## TalTech A100 pilot: college hockey
+
+Download the [pilot results](results/bsu/): [reconstruction sweep](results/bsu/recovery.jsonl),
+[detector summary](results/bsu/detector.json), [per-frame labels and timing](results/bsu/vision.jsonl)
+and [Cohere batch usage](results/bsu/cohere.json). Frame IDs are zero-based
+indices at 5 Hz. Raw media and embedding vectors are excluded.
+
+**Linear interpolation had the highest PSNR at all 19 tested loss rates.**
+This is a pixel reconstruction result for one highlight, not evidence that
+interpolation best preserves passes, hits or zone entries.
+
+Source: [BSU Men's Hockey, Northern Michigan End Match In OT](https://commons.wikimedia.org/wiki/File:BSU_Men%27s_Hockey,_Northern_Michigan_End_Match_In_OT.webm)
+([English captions](https://commons.wikimedia.org/wiki/TimedText:BSU_Men%27s_Hockey,_Northern_Michigan_End_Match_In_OT.webm.en.srt)).
+The 66-second clip yielded 331 RGB samples at 5 Hz, resized to 640 × 360.
+The captions supply timing, not ground-truth player or game-event labels.
+
+### Missing-frame recovery
+
+TalTech job `1185666` used one seeded shuffle (42) of the 329 interior
+samples. Each loss rate from 5% to 95% in five-point steps masked a longer
+prefix of that same shuffle. The endpoints stayed visible. Scores below
+are PSNR in dB over masked pixels only (higher is better).
+
+| Loss | Repeat previous | Linear | Adaptive heuristic |
+|---:|---:|---:|---:|
+| 5% | 17.34 | 20.50 | 17.85 |
+| 25% | 17.22 | 19.86 | 18.25 |
+| 50% | 16.36 | 19.34 | 17.78 |
+| 75% | 14.99 | 17.76 | 17.06 |
+| 95% | 12.29 | 13.24 | 11.88 |
+
+Only repeating the previous frame is causal. Linear interpolation uses the
+nearest surviving samples on both sides. The adaptive rule switches to the
+closer sample when their mean absolute RGB difference exceeds 0.12 on a
+0–1 scale. It is not a trained router. The GPU energy counter increased by
+641.78 J (0.178 Wh) during this sweep. This is device energy, not a
+whole-system or carbon measurement.
+
+A separate test (job `1185665`) masked every fifth interior sample, 65 in
+total. Averaging adjacent frames improved PSNR from 19.05 to 20.67 dB
+versus repeating the previous frame, but person-count MAE rose from
+0.169 to 0.215. The reference was SSDLite320 MobileNetV3 on the original
+frames (35 person detections at confidence ≥ 0.5), not human annotations.
+
+### Vision and embedding checks
+
+Cohere Embed v5 Pro and Fast each returned 13 embeddings for the same
+original frames sampled five seconds apart. The API reported 2,886 and
+2,912 image tokens respectively. These calls sent JPEG frames to Cohere;
+the reconstruction sweep ran locally on TalTech.
+
+On those same 13 original frames, Slurm array `1185671` asked each vision
+model to classify the broadcast view. Median generation time excludes
+model loading, image preprocessing and text decoding.
+
+| Model | Gameplay | Close-up | Graphic | Other | Median generation |
+|---|---:|---:|---:|---:|---:|
+| Qwen3-VL-4B-Instruct | 5 | 0 | 4 | 4 | 99 ms |
+| Gemma 4 E2B IT | 5 | 3 | 5 | 0 | 204 ms |
+
+The models agreed on 9 of 13 frames. Without independent labels, this
+measures agreement, not accuracy. Neither vision model nor the embeddings
+were used to reconstruct the missing frames.
+
 ## Four independent recovery experiments (LUMI)
 
 Run from this checkout with authorized local files only. No downloads or cloud
