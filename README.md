@@ -6,6 +6,38 @@ commentary evidence becomes unreliable. A follow-up to
 No league data, model weights, credentials or ingestion code included.
 The core replay uses Python 3.11+ standard library. Run from the repository root.
 
+## VIP-HTD: recovering missing NHL broadcast frames
+
+On seven test clips, linear interpolation improved player detection F1 by
+3.91 percentage points over repeating the previous frame. It remained
+0.90 points below clean frames. Interpolation requires the next frame;
+hold-last works immediately. This comparison covers isolated periodic
+loss, not consecutive outages.
+
+| VIP-HTD split | Clips | Target frames | Clean F1 | Hold-last F1 | Linear F1 |
+|---|---:|---:|---:|---:|---:|
+| Test | 7 | 5,100 | 80.31% | 75.50% | 79.41% |
+| Validation | 1 | 596 | 81.61% | 72.85% | 81.69% |
+| Train | 14 | 9,070 | 83.80% | 79.98% | 80.88% |
+| All (descriptive) | 22 | 14,766 | 82.51% | 78.13% | 80.41% |
+
+TalTech A100 array 1188655 targeted every fifth interior frame (20%
+periodic loss) in [VIP-HTD](https://github.com/harshap-ai/VIP-HTD/tree/2b3c35a0078d8e56e80b498acdf9b822a235cef4).
+Each target was scored clean, replaced by its predecessor, and reconstructed
+by averaging its two neighbours. The frozen HockeyAI detector used image
+size 640 and confidence 0.25. Player and goalie predictions were pooled
+as one class against active MOT boxes, with greedy IoU matching at 0.50.
+F1 pools detection counts within each split. This measures detection,
+not identity tracking or puck recovery. VIP-HTD derives from McGill, so
+these clips are not independent of the McGill study below.
+
+All 44,298 measurements are paired, with no missing or duplicate conditions.
+Run `python3 vip_summary.py` from the repository root to verify the table
+from [task 0](results/vip-1188656.jsonl) and [task 1](results/vip-1188655.jsonl).
+The [TalTech batch script](vip_full.slurm) expects the extracted dataset
+in `vip-htd/`, local `hockey.pt`, and the pilot Python environment.
+No broadcast frames are included.
+
 ## External hockey pilot: puck detection
 
 At 50% tile loss, Telea raised puck F1 from 0.0220 to 0.2483 on
