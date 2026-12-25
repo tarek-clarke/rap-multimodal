@@ -6,6 +6,51 @@ commentary evidence becomes unreliable. A follow-up to
 No league data, model weights, credentials or ingestion code included.
 The core replay uses Python 3.11+ standard library. Run from the repository root.
 
+## External hockey pilot: puck detection
+
+At 50% tile loss, Telea raised puck F1 from 0.0220 to 0.2483 on
+NeuroSoph but lowered it from 0.0561 to 0.0341 on Hockey Vision.
+Clean detection was weak, particularly on Hockey Vision (3 true positives,
+20 false positives, 31 misses). These samples do not establish that
+masking improves detection or that one repair works across broadcasts.
+
+| Test sample | Clean | Loss | Masked | Telea | Navier–Stokes |
+|---|---:|---:|---:|---:|---:|
+| NeuroSoph | 0.3729 | 20% | 0.1731 | 0.3291 | 0.3077 |
+| NeuroSoph | — | 50% | 0.0220 | 0.2483 | 0.2378 |
+| NeuroSoph | — | 80% | 0.0000 | 0.0730 | 0.0484 |
+| Hockey Vision | 0.1053 | 20% | 0.1935 | 0.0556 | 0.0556 |
+| Hockey Vision | — | 50% | 0.0561 | 0.0341 | 0.0526 |
+| Hockey Vision | — | 80% | 0.0192 | 0.0485 | 0.0448 |
+
+Manual label mapping, frozen HockeyAI detector, 50 test images per export.
+Clean scored once per image (30 and 34 annotated pucks respectively).
+Other cells pool TP/FP/FN for puck (checkpoint ID 5) across three paired
+32-pixel tile masks per image at each rate. Confidence 0.25, IoU ≥ 0.50.
+Exact file hashes exclude byte-identical HockeyAI frames, not near-duplicates
+or unknown checkpoint training overlap. These are image samples, not 100 independent games.
+
+- [NeuroSoph NHL Puck Detection v4](https://universe.roboflow.com/neurosoph-x8ul5/nhl-puck-detection/dataset/4):
+  [measurements](results/neurosoph-x8ul5-1188649.jsonl). The first job
+  finished this dataset before failing on the next dataset's label lookup.
+- [Hockey Vision v2](https://universe.roboflow.com/hockey-vision/hockey-player-detection-7ibtt/dataset/2):
+  [measurements](results/hockey-vision-1188650.jsonl), successful retry.
+- Recompute with `python3 external_summary.py results/*11886*.jsonl`.
+  GPU joules bracket prediction and CPU transfer, excluding repair.
+  No images or source annotations are distributed.
+
+### RAP rule-based replay (separate experiment)
+
+Both the checkpoint and Hockey Vision use goalie. The original adapter
+introduced goaltender. [TalTech replay](external_regex.slurm) uses the
+Resilient RAP RegexReconciler (59f3120) with explicit goalie/goaltender
+and player subtype rules. This tests configured alias recovery, not learned
+synonyms or the full adaptive router. Player subtype aggregation loses detail.
+Job 1188651 reuses the baseline image hashes and seeds; no replay scores
+are included above. Run with `sbatch external_regex.slurm` from the project
+root with the pilot env, ydeps, hockey.pt, hockey.zip, neurosoph-x8ul5.zip
+and hockey-vision.zip staged privately.
+
 ## HockeyAI: full spatial corruption experiment
 
 At 50% tile loss, Telea recovered player F1 to 0.8139 versus 0.8923
